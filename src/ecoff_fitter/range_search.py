@@ -189,13 +189,14 @@ class CountRangeSelector:
                     "first-local-peak requires dilution_factor=2."
                 )
 
-            # fixed-grid #Main has pMIC bin centers -9.5, -8.5, ..., 8.5.
-            # Its input categories are rounded to the nearest integer log2
-            # MIC, and that integer k maps to the center k - 0.5.
+            # MicDat117 uses upper bin edges for cumulative counts and
+            # bin centers for noncumulative counts.
             log2_mic = np.log2(mic_values)
             rounded_bins = np.sign(log2_mic) * np.floor(np.abs(log2_mic) + 0.5)
             bin_indices = rounded_bins.astype(int) + 9
-            pmic = np.arange(-9.5, 9.0, 1.0, dtype=float)
+            pmic = np.arange(-9, 10, dtype=float)
+            if not self.cumulative:
+                pmic -= 0.5
             binned_frequencies = np.zeros(pmic.size, dtype=float)
             in_grid = (bin_indices >= 0) & (bin_indices < pmic.size)
             outside_nonzero = (~in_grid) & (frequencies > 0)

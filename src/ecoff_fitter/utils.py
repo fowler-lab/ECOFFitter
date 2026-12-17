@@ -145,7 +145,10 @@ def _load_raw_frame(
     elif isinstance(data, str):
         ext = os.path.splitext(data)[-1].lower()
         if ext == ".csv":
-            df = pd.read_csv(data)
+            with open(data, "r", encoding="utf-8-sig") as source:
+                first_line = source.readline()
+            separator = "$" if first_line.count("$") > 5 else ","
+            df = pd.read_csv(data, delimiter=separator)
         elif ext in [".tsv", ".txt"]:
             df = pd.read_csv(data, sep=r"\s+")
         elif ext in [".xlsx", ".xls"]:

@@ -2,7 +2,7 @@ from typing import Any, Callable, cast
 
 import numpy as np
 from numpy.typing import NDArray
-from scipy.optimize import least_squares
+from scipy.optimize import least_squares, minimize
 from scipy.stats import norm
 
 MIN_SIGMA = 0.1
@@ -246,6 +246,38 @@ class LeastSquaresRangeSearch:
                 np.array([9.0, np.log(9.0), 1_000_000.0]),
             ),
         )
+
+        #different optimiser fallback for when least squares default optimsiwer hits evaluation limit
+        if (
+            self.selector == "first-local-peak"
+            and end == min(self._detected_mode + 1, len(self.pmic) - 1)
+            and result.status == 0  # least_squares reached its evaluation limit
+            and self.cumulative == False
+        ):
+            # Start from the original guess, with SD instead of log(SD).
+            slsqp_initial = initial.copy()
+            slsqp_initial[1] = np.exp(slsqp_initial[1])
+
+            def sum_squared_residuals(params: NDArray[np.float64]) -> float:
+                mu, sigma, n_est = params
+                log_params = np.array([mu, np.log(sigma), n_est], dtype=float)
+                errors = residuals(log_params)
+                return float(errors @ errors)
+
+            retry = minimize(
+                sum_squared_residuals,
+                slsqp_initial,
+                method="SLSQP",
+                bounds=[(-9.0, 9.0), (MIN_SIGMA, 9.0), (1.0, 1_000_000.0)],
+                options={"ftol": 1e-4, "maxiter": 1000},
+            )
+
+            if retry.success:
+                # The rest of _fit_range expects parameters in log(SD) form.
+                retry.x[1] = np.log(retry.x[1])
+                result = retry
+
+                
         mu, log_sigma, n_est = result.x
         residual = residuals(result.x)
         return {
